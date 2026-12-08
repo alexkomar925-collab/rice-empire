@@ -1,0 +1,118 @@
+plugins {
+    id 'java'
+    id 'application'
+}
+
+group = 'com.riceempire'
+version = '1.0.0'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+repositories {
+    mavenCentral()
+}
+
+def osName = System.getProperty('os.name').toLowerCase()
+def osArch = System.getProperty('os.arch').toLowerCase()
+def isArm = osArch.contains('aarch64') || osArch.contains('arm')
+def fxClassifier = osName.contains('win') ? 'win'
+        : osName.contains('mac') ? (isArm ? 'mac-aarch64' : 'mac')
+        : (isArm ? 'linux-aarch64' : 'linux')
+
+def javafxVersion = '21.0.2'
+def javafxModules = ['javafx-base', 'javafx-graphics', 'javafx-controls']
+
+configurations {
+    crossPlatformFx
+    windowsFx
+}
+
+dependencies {
+    javafxModules.each { mod ->
+        implementation "org.openjfx:${mod}:${javafxVersion}:${fxClassifier}"
+    }
+
+    def macClassifier = osName.contains('mac') ? fxClassifier : 'mac-aarch64'
+    def targetClassifiers = ['win', 'linux', macClassifier].unique()
+    targetClassifiers.findAll { it != fxClassifier }.each { cls ->
+        javafxModules.each { mod ->
+            crossPlatformFx "org.openjfx:${mod}:${javafxVersion}:${cls}"
+        }
+    }
+
+    javafxModules.each { mod ->
+        windowsFx "org.openjfx:${mod}:${javafxVersion}:win"
+    }
+
+    implementation 'org.apache.logging.log4j:log4j-api:2.23.1'
+    implementation 'org.apache.logging.log4j:log4j-core:2.23.1'
+    implementation 'com.google.code.gson:gson:2.11.0'
+
+    testImplementation platform('org.junit:junit-bom:5.10.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+application {
+    mainClass = 'com.riceempire.Launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+test {
+    useJUnitPlatform()
+}
+
+javadoc {
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+    options.memberLevel = JavadocMemberLevel.PRIVATE
+    options.addStringOption('Xdoclint:none', '-quiet')
+}
+
+jar {
+    archiveBaseName.set('rice-empire')
+    archiveVersion.set('1.0.0')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes(
+            'Main-Class': 'com.riceempire.Launcher',
+            'Multi-Release': 'true'
+        )
+    }
+    from {
+        (configurations.runtimeClasspath.files + configurations.crossPlatformFx.files)
+            .collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', '**/module-info.class'
+}
+
+tasks.register('jarWindows', Jar) {
+    group = 'build'
+    description = 'Собирает fat-JAR специально для запуска на Windows.'
+    dependsOn classes
+    archiveBaseName.set('rice-empire')
+    archiveVersion.set('1.0.0')
+    archiveClassifier.set('win')
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    manifest {
+        attributes(
+            'Main-Class': 'com.riceempire.Launcher',
+            'Multi-Release': 'true'
+        )
+    }
+    from sourceSets.main.output
+    from {
+        def nonFx = configurations.runtimeClasspath.files.findAll { !it.name.startsWith('javafx-') }
+        (nonFx + configurations.windowsFx.files)
+            .collect { it.isDirectory() ? it : zipTree(it) }
+    }
+    exclude 'META-INF/*.SF', 'META-INF/*.DSA', 'META-INF/*.RSA', '**/module-info.class'
+}

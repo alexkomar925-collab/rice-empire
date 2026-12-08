@@ -1,0 +1,8 @@
+.gradle/
+build/
+.idea/
+*.iml
+logs/
+.DS_Store
+REPORT_GUIDE.md
+*.json
